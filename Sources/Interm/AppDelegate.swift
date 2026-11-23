@@ -112,6 +112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, StatusItemActionTarget
         router.openFinderFrontWindow()
     }
 
+    func statusCopyFinderFrontWindowPath() {
+        cancelPendingClick()
+        router.copyFinderFrontWindowPath()
+    }
+
     func statusShowSettings() {
         showSettings()
     }

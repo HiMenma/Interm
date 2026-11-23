@@ -6,7 +6,7 @@
 //  三个 target 的分工：
 //    IntermCore   —— 与 UI 无关的逻辑（URL 协议、路径归一、终端预设、启动器、偏好），可单测
 //    Interm       —— 宿主 App（AppKit + SwiftUI），不沙箱，负责 AppleScript 探测与真正启动终端
-//    IntermFinder —— FinderSync 扩展（沙箱），只负责把路径拼成 interm:// URL 交给宿主
+//    IntermFinder —— FinderSync 扩展（沙箱），负责菜单与剪贴板；打开终端的请求交给宿主
 //
 
 import PackageDescription

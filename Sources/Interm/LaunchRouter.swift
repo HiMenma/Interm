@@ -4,10 +4,12 @@ import IntermCore
 
 /// 把「入口事件」统一翻译成「在某个目录打开终端」。
 ///
-/// 三条入口最终都走 `open(directory:source:terminalID:)`：
+/// 打开终端的三条入口最终都走 `open(directory:source:terminalID:)`：
 /// * Finder 工具栏图标点击 / 再次激活 → 问访达要目录
 /// * FinderSync 扩展 / `interm://` 链接 → 直接给目录
 /// * 服务菜单 / 把文件夹拖到 App 图标 → 给选中的路径
+///
+/// 另外提供 `copyFinderFrontWindowPath()`：菜单栏入口问访达要当前目录后写入剪贴板。
 @MainActor
 final class LaunchRouter {
     enum Source: String {
@@ -82,6 +84,33 @@ final class LaunchRouter {
             // 没有窗口（例如只开着「最近使用」）不算错误，静默退到桌面。
             Log.app.notice("finder probe failed: \(error.description, privacy: .public)")
             open(directory: FinderDirectoryProbe.fallbackDirectory(), source: .toolbarClick, terminalID: nil)
+        }
+    }
+
+    /// 菜单栏「复制当前目录地址」：读取前台 Finder 窗口目录后写入剪贴板。
+    ///
+    /// 与打开终端不同，这里探测失败时不能复制 Desktop 兜底路径，否则用户会拿到
+    /// 一个看起来成功、实际不是眼前目录的地址；失败时直接给出错误提示。
+    func copyFinderFrontWindowPath() {
+        switch probe.frontWindowDirectory() {
+        case .success(let directory):
+            guard Clipboard.copy(directory.path) else {
+                Dialogs.showError(
+                    title: L10n.tr("复制失败", "Copy failed"),
+                    message: L10n.tr("无法写入系统剪贴板。", "Could not write to the system clipboard.")
+                )
+                return
+            }
+            Log.app.notice("copied \(directory.path, privacy: .public)")
+
+        case .failure(.automationDenied):
+            Dialogs.showAutomationDenied(for: .copyPath)
+
+        case .failure(let error):
+            Dialogs.showError(
+                title: L10n.tr("无法复制当前目录地址", "Cannot copy the current folder path"),
+                message: error.description
+            )
         }
     }
 

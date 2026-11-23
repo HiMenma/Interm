@@ -10,6 +10,12 @@ public enum FinderMenuKind: Int, Sendable {
     case toolbar = 3
 }
 
+/// 菜单项要执行的动作。复制路径直接在扩展进程里写剪贴板，不需要拉起宿主 App。
+public enum ExtensionMenuAction: Equatable, Sendable {
+    case openTerminal
+    case copyPath
+}
+
 public struct ExtensionMenuEntry: Equatable, Sendable {
     /// 菜单项在本次菜单里的序号，写进 `NSMenuItem.tag`。
     ///
@@ -19,11 +25,18 @@ public struct ExtensionMenuEntry: Equatable, Sendable {
     public let tag: Int
     public let title: String
     public let directory: URL
+    public let action: ExtensionMenuAction
 
-    public init(tag: Int, title: String, directory: URL) {
+    public init(
+        tag: Int,
+        title: String,
+        directory: URL,
+        action: ExtensionMenuAction = .openTerminal
+    ) {
         self.tag = tag
         self.title = title
         self.directory = directory
+        self.action = action
     }
 }
 
@@ -41,7 +54,7 @@ public struct ExtensionMenuResolution: Equatable, Sendable {
 /// FinderSync 菜单的纯逻辑部分。
 ///
 /// 扩展进程（沙箱）里能拿到的只有 `targetedURL()` 和 `selectedItemURLs()`，
-/// 且这两个值在工具栏点击时可能是 `nil`；这里的规则把它们折算成确定的菜单项，
+/// 且这两个值在虚拟位置或菜单边界情况下可能是 `nil`；这里的规则把它们折算成确定的菜单项，
 /// 剩下的部分（创建 NSMenu）留给扩展。
 public enum ExtensionMenuModel {
     public static func entries(
@@ -57,7 +70,11 @@ public enum ExtensionMenuModel {
 
         case .contextualForContainer, .toolbar:
             let directory = targetedURL ?? fallbackDirectory
-            return [ExtensionMenuEntry(tag: 0, title: currentFolderTitle, directory: directory)]
+            let copyDirectory = isDirectory(directory) ? directory : directory.deletingLastPathComponent()
+            return [
+                ExtensionMenuEntry(tag: 0, title: currentFolderTitle, directory: directory, action: .openTerminal),
+                ExtensionMenuEntry(tag: 1, title: copyCurrentDirectoryTitle, directory: copyDirectory, action: .copyPath)
+            ]
 
         case .contextualForItems:
             let directory: URL
@@ -66,7 +83,11 @@ public enum ExtensionMenuModel {
             } else {
                 directory = targetedURL ?? fallbackDirectory
             }
-            return [ExtensionMenuEntry(tag: 0, title: selectedItemTitle, directory: directory)]
+            let copyDirectory = isDirectory(directory) ? directory : directory.deletingLastPathComponent()
+            return [
+                ExtensionMenuEntry(tag: 0, title: selectedItemTitle, directory: directory, action: .openTerminal),
+                ExtensionMenuEntry(tag: 1, title: copyCurrentDirectoryTitle, directory: copyDirectory, action: .copyPath)
+            ]
         }
     }
 
@@ -83,7 +104,7 @@ public enum ExtensionMenuModel {
         isDirectory: (URL) -> Bool,
         fallbackDirectory: URL
     ) -> ExtensionMenuResolution {
-        // 若构建菜单时就没拿到 targetedURL（工具栏按钮偶尔如此），缓存里存的是兜底目录；
+        // 若构建菜单时就没拿到 targetedURL（虚拟位置偶尔如此），缓存里存的是兜底目录；
         // 这种情况宁可再问一次 targetedURL()，它比「上次的兜底」更可能指向用户眼前的文件夹。
         if let cached = cache[tag], cached != fallbackDirectory {
             return ExtensionMenuResolution(directory: cached, source: "cache")
@@ -110,5 +131,9 @@ public enum ExtensionMenuModel {
 
     public static var selectedItemTitle: String {
         L10n.tr("在终端中打开", "Open in Terminal")
+    }
+
+    public static var copyCurrentDirectoryTitle: String {
+        L10n.tr("复制当前目录地址", "Copy Current Folder Path")
     }
 }

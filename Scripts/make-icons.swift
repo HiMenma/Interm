@@ -3,9 +3,7 @@
 //  make-icons.swift
 //  Interm
 //
-//  生成两样东西：
-//    Bundle/Interm.icns                  App 图标（由 iconset 经 iconutil 打包）
-//    Bundle/IntermToolbarTemplate.png    Finder 工具栏用的模板图（单色、透明底）
+//  生成 App 图标 Bundle/Interm.icns（由 iconset 经 iconutil 打包）。
 //
 //  纯 CoreGraphics 绘制，不依赖任何外部素材，保证仓库里不出现二进制源文件。
 
@@ -158,16 +156,6 @@ func squircleIcon(_ cg: CGContext, size: CGFloat, insetFraction: CGFloat, glyphF
     )
 }
 
-func toolbarTemplate(_ cg: CGContext, size: CGFloat) {
-    cg.clear(CGRect(x: 0, y: 0, width: size, height: size))
-    drawTerminalGlyph(
-        in: cg,
-        center: CGPoint(x: size / 2, y: size / 2),
-        glyphWidth: size * 0.74,
-        color: CGColor(gray: 0, alpha: 1)
-    )
-}
-
 // MARK: - 输出
 
 try FileManager.default.createDirectory(at: iconsetDir, withIntermediateDirectories: true)
@@ -191,22 +179,6 @@ for variant in variants {
     }
     try writePNG(rep, to: iconsetDir.appendingPathComponent("\(variant.name).png"))
 }
-
-// Finder 工具栏用：彩色版（和 App 图标同款，但留白更小、字形更大，18pt 下才看得清）
-for (name, pixels, inset, glyph, stroke) in [
-    // 18pt 下字形要占满、笔画要比 Lucide 原始 2 更粗，否则缩到工具栏里会糊成一团
-    ("IntermToolbarIcon", 36, 0.01, 0.70, 2.8),
-    ("IntermToolbarIcon@2x", 72, 0.01, 0.70, 2.8)
-] {
-    let rep = render(size: pixels) { cg, size in
-        squircleIcon(cg, size: size, insetFraction: inset, glyphFraction: glyph, strokeUnits: stroke)
-    }
-    try writePNG(rep, to: bundleDir.appendingPathComponent("\(name).png"))
-}
-
-// 单色模板版留着备用：某些系统外观下模板图更协调
-let toolbar = render(size: 36, draw: toolbarTemplate)
-try writePNG(toolbar, to: bundleDir.appendingPathComponent("IntermToolbarTemplate.png"))
 
 // iconutil 只认 iconset 目录，直接调系统工具最省事
 let iconutil = Process()

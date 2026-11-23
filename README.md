@@ -17,7 +17,7 @@ Finder toolbar icon  ──click──▶  terminal opens already cd'd into that
 ## Features
 
 - **One click**: drag `Interm.app` into the Finder toolbar; a single click opens a terminal at the front Finder window's folder.
-- **Native context menu**: the bundled FinderSync extension adds “Open in Terminal” to right-click menus (window background or selection).
+- **Native context menu**: the bundled FinderSync extension adds “Open in Terminal” and “Copy Current Folder Path” to right-click menus (window background or selection).
 - **Services menu**: Finder › Services › Open in Terminal (default `⌃⌥T`, rebindable).
 - **Scriptable**: `open "interm://open?path=/tmp"`, `Interm --open-at <dir>`.
 - **Multiple terminals**: Terminal (default), iTerm2, Warp, kitty, WezTerm, Alacritty, or a custom app + argument template.
@@ -46,7 +46,7 @@ Then do two things:
    Open the Applications folder, hold `⌘` and drag `Interm.app` onto a Finder window's toolbar.
    After that, **one click** on that icon opens a terminal in the current folder.
 
-2. **Enable the Finder extension** (context menu + toolbar popup)
+2. **Enable the Finder extension** (context menu)
    System Settings › General › Login Items & Extensions › Extensions › Finder Extensions, tick Interm;
    or open Interm's settings window and click “Enable / Manage Extension…”.
 
@@ -61,10 +61,12 @@ To install into `/Applications` instead: `make install-system` (may trigger the 
 | --- | --- | --- |
 | Finder toolbar | Click the Interm icon | Opens a terminal in the front Finder window's folder |
 | Context menu | Right-click a window background or selection › Open in Terminal | Provided by the FinderSync extension |
+| Context menu | Right-click a window background or selection › Copy Current Folder Path | Copies the absolute path to the system clipboard |
 | Services | Finder › Services › Open in Terminal | `⌃⌥T` by default; rebindable in System Settings |
 | URL | `open "interm://open?path=/tmp"` | Optionally add `&terminal=iterm2` |
 | CLI | `Interm --open-at ~/code` | Add `--dry-run` to print the command instead of running it |
 | Menu bar | Menu bar icon › Open Current Folder in Terminal | Same as a toolbar click |
+| Menu bar | Menu bar icon › Copy Current Folder Path | Reads the front Finder window and copies its path |
 
 The settings window (menu bar icon › Settings…) lets you switch terminals, fill in a custom argument template, inspect extension state and run the self-test.
 
@@ -100,9 +102,10 @@ Toolbar click → host app (not sandboxed) ──AppleScript──▶ Finder: fr
                                                (the new window starts in that folder)
 
 Context menu  → FinderSync extension (sandboxed) ──interm://open?path=…──▶ host app ──▶ same as above
+                                                └── Copy Current Folder Path ──▶ system clipboard
 ```
 
-Design notes, SDK evidence and the pitfalls we hit (FinderSync toolbar buttons can only open a menu; the extension entry point must be `NSExtensionMain`) are in [docs/DESIGN.md](docs/DESIGN.md) — currently written in Chinese.
+Design notes, SDK evidence and the pitfalls we hit (why the FinderSync extension deliberately has no toolbar item; the extension entry point must be `NSExtensionMain`) are in [docs/DESIGN.md](docs/DESIGN.md) — currently written in Chinese.
 
 ## Commands
 
@@ -124,8 +127,8 @@ Troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (Chinese).
 ```
 Sources/IntermCore/    UI-free logic (URL scheme, path normalisation, presets, launcher, preferences, menu model)
 Sources/Interm/        Host app (CLI, URL, Services, menu bar, SwiftUI settings)
-Sources/IntermFinder/  FinderSync extension (sandboxed; forwards paths only)
-Tests/IntermCoreTests/ 70 unit tests
+Sources/IntermFinder/  FinderSync extension (sandboxed; menus and clipboard)
+Tests/IntermCoreTests/ unit tests
 Scripts/               build, sign, install, icons, self-test
 Bundle/                Info.plist, entitlements, generated icons
 ```
@@ -136,13 +139,13 @@ Bundle/                Info.plist, entitlements, generated icons
 
 - No Developer ID certificate: the build is ad-hoc signed and not notarized, so it is meant for local/personal use. Distributing it to others requires your own signing and notarization.
 - Builds for the current architecture only; no universal binary.
-- A FinderSync toolbar item can only open a menu (the SDK has no `toolbarItemClicked`), so the true one-click button is the app icon you drag into the toolbar.
+- The FinderSync extension intentionally provides no Finder toolbar item (avoiding the automatically added popup “widget”); use the app icon dragged into the toolbar when you want a toolbar entry.
 
 ## Icon
 
 <img src="docs/icons/4-采用后预览.png" width="720" alt="The icon at 1024/256/128/64/32/16 px, next to system icons in a Finder toolbar, and in the Dock">
 
-The app icon and the Finder toolbar icon are based on [Lucide](https://lucide.dev/icons/terminal)'s `terminal` icon (ISC licence), redrawn as `CGPath` from the original geometry in [Scripts/make-icons.swift](Scripts/make-icons.swift) — no bitmap assets in the repository.
+The app icon is based on [Lucide](https://lucide.dev/icons/terminal)'s `terminal` icon (ISC licence), redrawn as `CGPath` from the original geometry in [Scripts/make-icons.swift](Scripts/make-icons.swift) — no bitmap assets in the repository.
 Assets and licence text: [docs/icons/README.md](docs/icons/README.md).
 
 ## License

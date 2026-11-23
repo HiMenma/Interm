@@ -5,7 +5,7 @@
 
 ## 1. 目标
 
-在 Finder 上放一个按钮，单击后在**当前目录**打开终端；用 Swift 原生实现，不装第三方运行时。
+在 Finder 里右键就能在**当前目录**打开终端或复制目录地址；也可以把 App 图标拖进 Finder 工具栏做可选的一键入口。纯 Swift 原生实现，不装第三方运行时。
 
 「当前目录」= 当前 Finder 窗口所在的目录。这个信息只有 Finder 自己知道，因此所有设计的核心问题变成：
 **如何以最小代价、最少权限，把「Finder 当前窗口的目录」拿给终端。**
@@ -18,7 +18,8 @@
           → AppleScript 问 Finder：target of front window
                                     │
 ② FinderSync 扩展（沙盒）           │
-     右键菜单 / 工具栏下拉 → interm://open?path=… → 宿主 application(_:open:)
+     右键菜单 → interm://open?path=… → 宿主 application(_:open:)
+              → 复制当前目录地址 → 系统剪贴板
                                     │
 ③ 服务 / CLI / URL                   │
      Finder › 服务 › 在终端中打开 / Interm --open-at … / open interm://…
@@ -39,7 +40,7 @@
 | 进程 | 沙盒 | 职责 | 权限 |
 | --- | --- | --- | --- |
 | `Interm`（宿主，LSUIElement） | 否 | 读 Finder 目录、启动终端、设置界面、状态栏 | 自动化（控制访达） |
-| `IntermFinder`（appex） | 是（pkd 要求） | 只把 Finder 上下文折算成菜单项，再拼 URL 交给宿主 | 无 |
+| `IntermFinder`（appex） | 是（pkd 要求） | 把 Finder 上下文折算成菜单项；打开终端拼 URL 交给宿主，复制路径直接写剪贴板 | 无 |
 | 终端 App | 否 | 在指定目录开窗口 | 无 |
 
 **为什么扩展不自己启动终端**：沙盒内 fork 出来的进程会继承 seatbelt，终端/子进程会被静默拒绝
@@ -52,9 +53,9 @@
 
 ## 3. 关键事实与决策
 
-### 3.1 FinderSync 的「按钮」其实是菜单按钮
+### 3.1 扩展只做右键菜单，不提供工具栏按钮
 
-`FinderSync.framework/Headers/FinderSync.h`（macOS SDK 27.2）里 `FIFinderSync` 只有：
+`FinderSync.framework/Headers/FinderSync.h`（macOS SDK 27.2）里 `FIFinderSync` 提供三个可选的工具栏属性：
 
 ```objc
 @property (copy, readonly) NSString *toolbarItemName;
@@ -62,16 +63,14 @@
 @property (copy, readonly) NSString *toolbarItemToolTip;
 ```
 
-**没有 `toolbarItemClicked:`**（SDK 与框架二进制里都搜不到）。工具栏项只能通过
-`menuForMenuKind:` 返回菜单，点击时弹出下拉菜单（`FIMenuKindToolbarItemMenu`）。
-
-决策：
-* 单键路径 = **⌘ 把 `.app` 图标拖进 Finder 工具栏**，点击即启动 App；
-* 扩展的工具栏项作为「原生一点的补充」，是「按钮 → 菜单项」两步。
+只要实现这三个属性，系统就会把扩展按钮自动加进 Finder 工具栏；而 `FIMenuKindToolbarItemMenu`
+只能弹出下拉菜单（SDK 没有 `toolbarItemClicked`）。产品上不需要这个只能弹菜单的「小组件」，
+所以扩展**故意不实现**这三个属性，只保留右键菜单。需要工具栏入口时，仍是手动把 `Interm.app`
+拖进 Finder 工具栏，走 LaunchServices 启动宿主那条路。
 
 ### 3.2 `targetedURL` 只在菜单回调里可靠
 
-头文件注释原文：这些值只在 `menuForMenuKind:` 或其菜单动作里有效；托管目录之外（例如点工具栏按钮）返回 `nil`。
+头文件注释原文：这些值只在 `menuForMenuKind:` 或其菜单动作里有效；托管目录之外返回 `nil`。
 
 决策：`directoryURLs = ["/"]`（监视整个文件系统），让所有本地路径都落在托管范围内；
 仍然对 `nil` 做三级兜底：`targetedURL` → `selectedItemURLs.first` → `$HOME`。
@@ -88,7 +87,7 @@ Xcode 的 app extension 用 `LD_ENTRY_POINT = _NSExtensionMain` 链接，二进�
 | 做法 | 结果 |
 | --- | --- |
 | `main.swift` 里 `exit(NSExtensionMain())` | `brk #0x1`，扩展进程秒崩 |
-| `-Xlinker -e -Xlinker _NSExtensionMain`，无顶层代码 | 正常运行，类被实例化，菜单/工具栏可用 |
+| `-Xlinker -e -Xlinker _NSExtensionMain`，无顶层代码 | 正常运行，类被实例化，右键菜单可用 |
 
 因此 `Package.swift` 里给 `IntermFinder` 加了 linkerSettings，`Scripts/build.sh` 会反汇编
 `_main` 做守卫：一旦发现 `_main` 里有函数调用（意味着退回 Swift main），构建直接失败。
@@ -102,7 +101,7 @@ Finder 会先序列化扩展返回的 `NSMenu`，再回调动作。实测结果�
 * 把目录写进**进程内缓存**，键是 `NSMenuItem.tag`（tag 是 NSMenuItem 自己的整型属性，能活过序列化）；
 * 同时把路径字符串再塞一份到 `representedObject`（双重保险）；
 * 都拿不到时依次回退 `targetedURL()`（官方文档支持在菜单动作里调用）→ 选中项 → 桌面。
-* 如果构建菜单时 `targetedURL` 就是 nil（工具栏按钮偶尔如此），缓存里只剩兜底目录，
+* 如果构建菜单时 `targetedURL` 就是 nil（某些虚拟位置会这样），缓存里只剩兜底目录，
   此时**优先**再问一次 `targetedURL()`，避免把「上次的兜底」当成用户眼前的文件夹。
 
 ### 3.5 URL 唤起时 `application(_:open:)` 先于 `applicationDidFinishLaunching`
@@ -126,8 +125,7 @@ NSWorkspace.shared.open([directory], withApplicationAt: terminalApp, configurati
 
 本机没有代码签名身份（`security find-identity` 为 0），扩展用 `codesign -s -` 签名，
 entitlements 为 `app-sandbox` + `get-task-allow`（等价于 Xcode 的 “Sign to Run Locally”）。
-实测 pkd 接受：`pluginkit` 显示 `+`、Finder 正常拉起扩展、`toolbarItemImage` 被读取、
-`com.apple.finder.plist` 的 `FXSyncExtensionToolbarItemsAutomaticallyAdded` 里出现我们的 bundle id。
+实测 pkd 接受：`pluginkit` 显示 `+`、Finder 正常拉起扩展、右键菜单正常出现。升级后若 Finder 工具栏残留旧版本的下拉项，重启 Finder 或在自定义工具栏里拖出即可。
 
 注意：要分发给别人必须换真实证书并去掉 `get-task-allow`。
 
@@ -139,16 +137,12 @@ Xcode 工程不是必需的：SwiftPM 产出两个 Mach-O，`Scripts/build.sh` �
 
 ### 3.9 图标用矢量重绘，不放位图
 
-App 图标与工具栏图标由 `Scripts/make-icons.swift` 现场绘制：底色是 CoreGraphics 渐变 + 圆角矩形，
+App 图标由 `Scripts/make-icons.swift` 现场绘制：底色是 CoreGraphics 渐变 + 圆角矩形，
 字形取自 Lucide `terminal` 的路径（viewBox 24×24、stroke 2、圆头端点），按「图形宽度」等比缩放，
 所以 16px 到 1024px 共用一套几何，不需要为小尺寸单独准备位图。`iconutil` 只负责打包 `.icns`。
 
-工具栏那张单独调过参数（留白 1%、字形 70%、笔画 2.8 单位），原因有两个：
-
-* 工具栏只有 18pt，照 App 图标比例画，字形只剩几个像素，糊成一团；
-* **FinderSync 的 `toolbarItemImage` 如果标成模板图（`isTemplate = true`），系统会强制单色渲染**，
-  于是工具栏是白色 `>_`、Dock 是彩色 squircle，看起来像两个 App。默认改成彩色版后两者一致，
-  模板图保留为回退路径。
+FinderSync 扩展不再提供工具栏按钮，因此仓库里也不再保留 `IntermToolbarIcon*` 这类专用图标；
+想用工具栏入口时直接拖 `Interm.app`，系统使用的是 App 图标本身。
 
 ## 4. 失败处理矩阵
 
@@ -168,12 +162,12 @@ App 图标与工具栏图标由 `Scripts/make-icons.swift` 现场绘制：底色
 
 ## 5. 测试策略
 
-* **单元测试**（63 个）：URL 生成/解析（空格、中文、引号、`%`、`&`、`file://`、非法 scheme、NUL）、
+* **单元测试**：URL 生成/解析（空格、中文、引号、`%`、`&`、`file://`、非法 scheme、NUL）、
   路径归一（文件/目录/不存在/多选）、shell 引用、预设解析与参数替换、参数分词、
-  AppleScript 结果映射（含重试与权限拒绝）、`pluginkit` 输出解析、菜单规则、偏好读写。
+  AppleScript 结果映射（含重试与权限拒绝）、`pluginkit` 输出解析、菜单规则（打开终端/复制路径）、偏好读写。
 * **构建期守卫**：入口点反汇编检查、`codesign --verify --deep --strict`、Info.plist 关键键。
 * **`Scripts/selftest.sh`**：产物结构、plist、签名、entitlement、无 quarantine、运行时自检、注册状态。
-* **手工验收**（需要人点一下）：拖到工具栏单击、右键菜单、服务菜单、首次自动化授权。
+* **手工验收**（需要人点一下）：右键菜单（打开终端 / 复制当前目录地址）、菜单栏复制、服务菜单、首次自动化授权。
 
 ## 6. 没走的路
 
@@ -189,5 +183,5 @@ App 图标与工具栏图标由 `Scripts/make-icons.swift` 现场绘制：底色
 
 - 不公证、不上架，ad-hoc 签名只适合本机；换机器需重新构建。
 - 只构建当前架构。
-- FinderSync 扩展的工具栏项是菜单按钮（系统限制）。
+- 扩展不提供 Finder 工具栏按钮（有意为之）；需要工具栏入口时手动拖入 `Interm.app`。
 - 首次点击依赖一次「自动化」授权；拒绝后每次都要走退回逻辑。

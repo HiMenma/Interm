@@ -11,18 +11,14 @@ M12 19h8          下划线
 m4 17 6-6-6-6     提示符箭头：(4,17) → (10,11) → (4,5)
 ```
 
-Interm 的 App 图标与 Finder 工具栏图标都在 [`Scripts/make-icons.swift`](../../Scripts/make-icons.swift)
-里按上述路径以 `CGPath` 重绘（`drawTerminalGlyph`），仓库里不放位图素材。`make icons` 一次生成：
+Interm 的 App 图标在 [`Scripts/make-icons.swift`](../../Scripts/make-icons.swift)
+里按上述路径以 `CGPath` 重绘（`drawTerminalGlyph`），仓库里不放位图素材。`make icons` 生成：
 
 | 产物 | 用途 | 参数 |
 | --- | --- | --- |
 | `Interm.icns`（16→1024） | App 图标 | 留白 5.5%，字形占 52%，笔画 2 单位 |
-| `IntermToolbarIcon.png` / `@2x`（36/72px） | Finder 工具栏按钮 | 留白 1%，字形占 70%，**笔画加粗到 2.8 单位** |
-| `IntermToolbarTemplate.png`（36px） | 单色模板备用 | 字形占 74%，纯黑 |
 
-工具栏那张为什么单独一套参数：Finder 工具栏里只有 18pt，按 App 图标的比例画会糊成一团；
-而**模板图（`isTemplate = true`）会被系统强制渲染成单色**，与 Dock 里的彩色图标对不上，
-所以默认用彩色版，模板图只作为回退。
+FinderSync 扩展不再提供工具栏按钮；需要把 App 放进 Finder 工具栏时，直接拖 `Interm.app`，用的是 App 图标本身。
 
 ## 候选（未采用，仅作比对）
 

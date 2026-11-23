@@ -119,7 +119,7 @@ final class ExtensionMenuModelTests: XCTestCase {
         { url in url.path != self.file.path }
     }
 
-    func testContainerMenuUsesTargetedURL() {
+    func testContainerMenuUsesTargetedURLAndAddsCopyEntry() {
         let entries = ExtensionMenuModel.entries(
             kind: .contextualForContainer,
             targetedURL: project,
@@ -127,7 +127,10 @@ final class ExtensionMenuModelTests: XCTestCase {
             isDirectory: isDirectory,
             fallbackDirectory: home
         )
-        XCTAssertEqual(entries, [ExtensionMenuEntry(tag: 0, title: ExtensionMenuModel.currentFolderTitle, directory: project)])
+        XCTAssertEqual(entries, [
+            ExtensionMenuEntry(tag: 0, title: ExtensionMenuModel.currentFolderTitle, directory: project, action: .openTerminal),
+            ExtensionMenuEntry(tag: 1, title: ExtensionMenuModel.copyCurrentDirectoryTitle, directory: project, action: .copyPath)
+        ])
     }
 
     func testContainerMenuFallsBackWhenTargetedIsNil() {
@@ -138,7 +141,8 @@ final class ExtensionMenuModelTests: XCTestCase {
             isDirectory: isDirectory,
             fallbackDirectory: home
         )
-        XCTAssertEqual(entries.first?.directory, home)
+        XCTAssertEqual(entries.map(\.directory), [home, home])
+        XCTAssertEqual(entries.map(\.action), [.openTerminal, .copyPath])
     }
 
     func testItemsMenuWithSingleFileUsesParentDirectory() {
@@ -149,8 +153,9 @@ final class ExtensionMenuModelTests: XCTestCase {
             isDirectory: isDirectory,
             fallbackDirectory: home
         )
-        XCTAssertEqual(entries.first?.directory, project)
+        XCTAssertEqual(entries.map(\.directory), [project, project])
         XCTAssertEqual(entries.first?.title, ExtensionMenuModel.selectedItemTitle)
+        XCTAssertEqual(entries.map(\.action), [.openTerminal, .copyPath])
     }
 
     func testItemsMenuWithSingleDirectoryUsesItDirectly() {

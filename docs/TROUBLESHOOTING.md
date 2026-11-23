@@ -6,7 +6,7 @@
 log show --last 5m --info --predicate 'subsystem == "com.menmapro.Interm"' --style compact
 ```
 
-## 1. 工具栏里点图标没反应
+## 1. 手动拖入工具栏的 Interm 图标点了没反应
 
 1. 确认 App 在跑：`pgrep -fl "Interm.app/Contents/MacOS/Interm"`；没有就 `open ~/Applications/Interm.app` 看设置窗口是否正常。
 2. 看日志里有没有 `opened … source=toolbarClick`：
@@ -17,7 +17,7 @@ log show --last 5m --info --predicate 'subsystem == "com.menmapro.Interm"' --sty
    系统设置 › 隐私与安全性 › 自动化 › Interm → 勾上「访达」；
    或先退出 App 再 `tccutil reset AppleEvents com.menmapro.Interm` 触发重新询问。
 
-## 2. 右键菜单 / 工具栏下拉按钮不出现
+## 2. 右键菜单不出现
 
 ```bash
 pluginkit -m -A -v -p com.apple.FinderSync | grep -i menmapro
@@ -62,7 +62,7 @@ otool -tvV ~/Applications/Interm.app/Contents/PlugIns/IntermFinder.appex/Content
 
 修复：重新 `make build && make install`（`Scripts/build.sh` 有守卫，这种二进制现在根本构建不出来）。
 
-## 3.5 右键菜单 / 工具栏下拉「点了没反应」
+## 3.5 右键菜单「点了没反应」
 
 先看扩展日志：
 
@@ -70,11 +70,18 @@ otool -tvV ~/Applications/Interm.app/Contents/PlugIns/IntermFinder.appex/Content
 log stream --info --predicate 'subsystem == "com.menmapro.Interm" and category == "finder"'
 ```
 
-正常一次点击应该看到两行：
+正常一次右键菜单应该有 2 项（打开终端 / 复制当前目录地址）。点「在终端中打开」后看到：
 
 ```
-menu kind=1 entries=1
+menu kind=1 entries=2
 handing off /Users/you/project via cache opened=true
+```
+
+点「复制当前目录地址」后看到：
+
+```
+menu kind=1 entries=2
+copied /Users/you/project via cache ok=true
 ```
 
 | 现象 | 含义 | 处理 |
@@ -83,6 +90,7 @@ handing off /Users/you/project via cache opened=true
 | `handing off … opened=false` | 沙盒里 `NSWorkspace.open` 失败 | 确认 `interm://` 已注册：`lsregister -dump \| grep interm`；重装一次 |
 | `handing off … via fallback` | Finder 没给出 `targetedURL`，退到了桌面 | 换个普通文件夹窗口再试；「最近使用」「iCloud 共享」这类虚拟位置没有真实路径 |
 | 点一次却开了两个窗口 | 旧版本 bug（URL 唤起后又当成工具栏点击） | 同上，升级即可 |
+| `copied … ok=false` | 剪贴板写入失败 | 重启 Finder 后再试；仍失败查看扩展日志里的 `copied` 记录 |
 
 ## 4. 终端打开了，但不在目标目录
 
@@ -130,6 +138,20 @@ killall pkd
 killall pkd; killall Finder
 ```
 
+## 6.5 升级后 Finder 工具栏还残留旧的 Interm 下拉按钮
+
+新版本不再向系统提供扩展工具栏项。升级后如果旧图标还在：
+
+```bash
+# 先重启 Finder，让系统重新读取扩展声明的工具栏项
+killall Finder
+
+# 仍不消失就打开自定义工具栏，把 Interm 拖出：
+# Finder 菜单栏 › 显示 › 自定义工具栏…（或右键工具栏空白处）
+```
+
+旧版本会把 `com.menmapro.Interm.Finder` 记录在 Finder 的工具栏配置里；它不会再重新出现，但不会自动从已定制的工具栏中移除。
+
 ## 7. 从源码重新构建失败
 
 | 现象 | 处理 |
@@ -152,8 +174,8 @@ killall pkd; killall Finder
 # 扩展注册与状态
 pluginkit -m -A -v -p com.apple.FinderSync
 
-# Finder 是否自动加过工具栏按钮
-plutil -extract FXSyncExtensionToolbarItemsAutomaticallyAdded json -o - ~/Library/Preferences/com.apple.finder.plist
+# 当前 Finder 工具栏是否残留旧版扩展项
+defaults read com.apple.finder "NSToolbar Configuration Browser" 2>/dev/null | grep -i interm || true
 
 # 统一日志
 log stream --info --predicate 'subsystem == "com.menmapro.Interm"'

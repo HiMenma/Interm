@@ -12,7 +12,7 @@ extension UserDefaults: KeyValueStoring {}
 
 /// 用户偏好。
 ///
-/// 只存在宿主 App 里；FinderSync 扩展不读设置——它只负责把路径转交给宿主，
+/// 只存在宿主 App 里；FinderSync 扩展不读设置——打开终端时它只负责把路径转交给宿主，
 /// 由宿主统一决定用哪个终端，避免两份配置漂移。
 public struct Preferences {
     public enum Key {

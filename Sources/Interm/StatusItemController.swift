@@ -5,6 +5,7 @@ import IntermCore
 @MainActor
 protocol StatusItemActionTarget: AnyObject {
     func statusOpenFinderFrontWindow()
+    func statusCopyFinderFrontWindowPath()
     func statusShowSettings()
     func statusOpenExtensionSettings()
     func statusCopyToolbarHint()
@@ -34,6 +35,7 @@ final class StatusItemController: NSObject {
 
         let menu = NSMenu()
         menu.addItem(menuItem(L10n.tr("在终端中打开当前目录", "Open Current Folder in Terminal"), #selector(openHere)))
+        menu.addItem(menuItem(L10n.tr("复制当前目录地址", "Copy Current Folder Path"), #selector(copyCurrentDirectory)))
         menu.addItem(.separator())
         menu.addItem(menuItem(L10n.tr("设置…", "Settings…"), #selector(showSettings), key: ","))
         menu.addItem(menuItem(L10n.tr("启用 Finder 扩展…", "Enable Finder Extension…"), #selector(openExtensionSettings)))
@@ -50,6 +52,7 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openHere() { target?.statusOpenFinderFrontWindow() }
+    @objc private func copyCurrentDirectory() { target?.statusCopyFinderFrontWindowPath() }
     @objc private func showSettings() { target?.statusShowSettings() }
     @objc private func openExtensionSettings() { target?.statusOpenExtensionSettings() }
     @objc private func copyHint() { target?.statusCopyToolbarHint() }

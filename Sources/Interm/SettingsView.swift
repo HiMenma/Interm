@@ -122,8 +122,8 @@ struct SettingsView: View {
             }
 
             Text(L10n.tr(
-                "两条路都能用：① 扩展启用后，右键窗口或选中项有「在终端中打开」，Finder 工具栏也会多一个下拉按钮；② 按住 ⌘ 把 Interm.app 拖到 Finder 工具栏，单击即可直接打开终端（推荐，少一次点击）。",
-                "Two ways: (1) with the extension enabled, right-click a window or selection for “Open in Terminal”, and a toolbar popup appears; (2) hold ⌘ and drag Interm.app onto the Finder toolbar — one click opens the terminal (recommended)."
+                "扩展启用后，右键窗口背景或选中项可以选择「在终端中打开」或「复制当前目录地址」。也可以按住 ⌘ 把 Interm.app 拖到 Finder 工具栏，单击直接打开终端（可选，不属于扩展）。",
+                "With the extension enabled, right-click a window background or selection for “Open in Terminal” or “Copy Current Folder Path”. You can also hold ⌘ and drag Interm.app onto the Finder toolbar for a one-click terminal entry (optional, provided by the app icon rather than the extension)."
             ))
             .font(.caption)
             .foregroundStyle(.secondary)

@@ -19,7 +19,7 @@ Finder 工具栏图标  ──单击──▶  终端已 cd 到该窗口所在�
 ## 特性
 
 - **一键打开**：把 Interm.app 拖进 Finder 工具栏，单击即在当前 Finder 窗口所在的目录打开终端。
-- **原生右键菜单**：附带 FinderSync 扩展，右键窗口背景/选中项出现「在终端中打开」。
+- **原生右键菜单**：附带 FinderSync 扩展，右键窗口背景/选中项出现「在终端中打开」和「复制当前目录地址」。
 - **服务菜单**：Finder 右键 › 服务 › 在终端中打开（默认快捷键 `⌃⌥T`），可自行改键。
 - **可脚本化**：`open "interm://open?path=/tmp"`、`Interm --open-at <dir>`。
 - **多终端**：Terminal（默认）、iTerm2、Warp、kitty、WezTerm、Alacritty，或自定义「App 路径 + 参数模板」。
@@ -48,7 +48,7 @@ make install     # 安装到 ~/Applications 并注册扩展
    打开「应用程序」文件夹，按住 `⌘` 把 `Interm.app` 拖到 Finder 窗口的工具栏上松手。
    之后**单击这个图标**即可在当前目录打开终端。
 
-2. **启用 Finder 扩展**（右键菜单 + 工具栏下拉）
+2. **启用 Finder 扩展**（右键菜单）
    系统设置 › 通用 › 登录项与扩展 › 扩展 › 访达扩展，勾选 Interm；
    或打开 Interm 的设置窗口，点「启用 / 管理扩展…」。
 
@@ -63,10 +63,12 @@ make install     # 安装到 ~/Applications 并注册扩展
 | --- | --- | --- |
 | Finder 工具栏 | 单击 Interm 图标 | 在当前 Finder 窗口的目录打开终端 |
 | 右键菜单 | 右键窗口背景或选中项 › 在终端中打开 | 由 FinderSync 扩展提供 |
+| 右键菜单 | 右键窗口背景或选中项 › 复制当前目录地址 | 复制绝对路径到系统剪贴板 |
 | 服务 | Finder › 服务 › 在终端中打开 | 快捷键 `⌃⌥T`，可在系统设置里改 |
 | URL | `open "interm://open?path=/tmp"` | 也可带 `&terminal=iterm2` |
 | 命令行 | `Interm --open-at ~/code` | 加 `--dry-run` 只打印将要执行的命令 |
 | 状态栏 | 菜单栏图标 › 在终端中打开当前目录 | 与工具栏点击等价 |
+| 状态栏 | 菜单栏图标 › 复制当前目录地址 | 读取前台 Finder 窗口目录并复制 |
 
 设置窗口（菜单栏图标 › 设置…）里可以切换终端、填写自定义参数模板、查看扩展状态、运行自检。
 
@@ -101,9 +103,10 @@ Interm 不联网、不上传任何路径，所有处理都在本机。
                                 └──▶ NSWorkspace 把文件夹当文档交给终端（新窗口即在该目录）
 
 右键菜单   → FinderSync 扩展（沙盒）──interm://open?path=…──▶ 宿主 App ──▶ 同上
+                                  └── 复制当前目录地址 ──▶ 系统剪贴板
 ```
 
-细节、SDK 依据和踩过的坑（例如 FinderSync 的工具栏按钮只能挂下拉菜单、扩展入口点必须是 `NSExtensionMain`）见 [docs/DESIGN.md](docs/DESIGN.md)。
+细节、SDK 依据和踩过的坑（例如扩展为什么故意不提供 Finder 工具栏按钮、扩展入口点必须是 `NSExtensionMain`）见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 常用命令
 
@@ -125,8 +128,8 @@ make clean
 ```
 Sources/IntermCore/    与 UI 无关的逻辑（URL、路径归一、预设、启动器、偏好、菜单模型）
 Sources/Interm/        宿主 App（CLI、URL、服务、状态栏、SwiftUI 设置）
-Sources/IntermFinder/  FinderSync 扩展（沙盒，只做转发）
-Tests/IntermCoreTests/ 70 个单元测试
+Sources/IntermFinder/  FinderSync 扩展（沙盒，菜单与剪贴板）
+Tests/IntermCoreTests/ 单元测试
 Scripts/               构建、签名、安装、图标、自检
 Bundle/                Info.plist、entitlements、生成的图标
 ```
@@ -137,13 +140,13 @@ Bundle/                Info.plist、entitlements、生成的图标
 
 - 没有 Developer ID 证书，产物是 ad-hoc 签名，未公证；只适合本机/自用。要给他人分发需要自行签名 + 公证。
 - 只构建当前架构，不产出 universal binary。
-- FinderSync 的工具栏按钮在系统层面只能弹下拉菜单（SDK 没有 `toolbarItemClicked`），所以「一点即开」的是拖到工具栏的 App 图标。
+- FinderSync 扩展不提供 Finder 工具栏按钮（有意为之，避免系统自动添加下拉「小组件」）；需要工具栏入口时，按住 ⌘ 把 `Interm.app` 拖进去。
 
 ## 图标
 
 <img src="docs/icons/4-采用后预览.png" width="720" alt="图标在 1024/256/128/64/32/16 px 下的效果，以及 Finder 工具栏与 Dock 中的样子">
 
-App 图标与 Finder 工具栏图标基于 [Lucide](https://lucide.dev/icons/terminal) 的 `terminal` 图标（ISC 许可），
+App 图标基于 [Lucide](https://lucide.dev/icons/terminal) 的 `terminal` 图标（ISC 许可），
 在 [Scripts/make-icons.swift](Scripts/make-icons.swift) 里用 `CGPath` 按原始几何重绘，仓库不存位图素材。
 素材与许可说明见 [docs/icons/README.md](docs/icons/README.md)。
 
