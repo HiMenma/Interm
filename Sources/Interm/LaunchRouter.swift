@@ -9,7 +9,9 @@ import IntermCore
 /// * FinderSync 扩展 / `interm://` 链接 → 直接给目录
 /// * 服务菜单 / 把文件夹拖到 App 图标 → 给选中的路径
 ///
-/// 另外提供 `copyFinderFrontWindowPath()`：菜单栏入口问访达要当前目录后写入剪贴板。
+/// 另外提供：
+/// * `copyFinderFrontWindowPath()`：菜单栏入口问访达要当前目录后写入剪贴板；
+/// * `showAbsolutePaths(_:)`：扩展「获取文件绝对地址」把选中项的绝对路径交给宿主展示并复制。
 @MainActor
 final class LaunchRouter {
     enum Source: String {
@@ -31,6 +33,10 @@ final class LaunchRouter {
 
     /// 300ms 内的相同请求只执行一次：工具栏连点、reopen 与 URL 双触发都能被吃掉。
     private var lastRequest: (path: String, date: Date)?
+    /// 是否已经走完 `applicationDidFinishLaunching`。URL 唤起时 `application(_:open:)`
+    /// 可能早于启动完成，此时直接弹 NSAlert 会立即返回或抢不到焦点，所以先排队。
+    private var isReadyForDialogs = false
+    private var pendingAbsolutePaths: [[URL]] = []
 
     init(
         preferences: Preferences,
@@ -48,6 +54,17 @@ final class LaunchRouter {
 
     // MARK: - Entries
 
+    /// 由 AppDelegate 在 `applicationDidFinishLaunching` 里调用，
+    /// 冲掉启动完成前积压的弹窗请求。
+    func applicationDidFinishLaunching() {
+        isReadyForDialogs = true
+        let pending = pendingAbsolutePaths
+        pendingAbsolutePaths = []
+        for paths in pending {
+            presentAbsolutePaths(paths)
+        }
+    }
+
     func handle(urls: [URL]) {
         for url in urls {
             if url.isFileURL {
@@ -56,6 +73,18 @@ final class LaunchRouter {
             }
             guard url.scheme?.caseInsensitiveCompare(IntermIdentity.urlScheme) == .orderedSame else {
                 Log.app.error("ignored URL \(url.absoluteString, privacy: .public)")
+                continue
+            }
+            if IntermURL.actionName(of: url) == IntermURL.showPathAction {
+                do {
+                    let request = try IntermURL.parseShowPath(url)
+                    showAbsolutePaths(request.paths)
+                } catch {
+                    Dialogs.showError(
+                        title: L10n.tr("无法识别的链接", "Unrecognized link"),
+                        message: "\(error)"
+                    )
+                }
                 continue
             }
             do {
@@ -111,6 +140,39 @@ final class LaunchRouter {
                 title: L10n.tr("无法复制当前目录地址", "Cannot copy the current folder path"),
                 message: error.description
             )
+        }
+    }
+
+    /// 扩展「获取文件绝对地址」：把选中项（文件或目录本身）的绝对路径展示给用户，
+    /// 并同时写入剪贴板；多选时逐行列出全部路径。
+    func showAbsolutePaths(_ paths: [URL]) {
+        guard isReadyForDialogs else {
+            pendingAbsolutePaths.append(paths)
+            return
+        }
+        presentAbsolutePaths(paths)
+    }
+
+    private func presentAbsolutePaths(_ paths: [URL]) {
+        let values = paths.map(\.path).filter { !$0.isEmpty }
+        guard !values.isEmpty else {
+            Dialogs.showError(
+                title: L10n.tr("没有可显示的路径", "No path to show"),
+                message: L10n.tr("没有收到有效的绝对路径。", "No valid absolute path was provided.")
+            )
+            return
+        }
+        let copied = Clipboard.copy(values.joined(separator: "\n"))
+        Log.app.notice("showing \(values.count) absolute path(s), copied=\(copied, privacy: .public)")
+
+        // 推到下一轮主循环再弹窗，确保 applicationDidFinishLaunching 已经返回。
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                Dialogs.showAbsolutePaths(values, copied: copied)
+                if let self, !self.preferences.keepRunning {
+                    NSApp.terminate(nil)
+                }
+            }
         }
     }
 

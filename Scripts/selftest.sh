@@ -88,6 +88,11 @@ if [[ $SELFTEST_STATUS -eq 0 ]]; then
 else
     note "（提示）Interm --selftest 有未通过项：扩展未启用属于正常状态，安装并启用后再跑一次即可"
 fi
+if echo "$SELFTEST_OUTPUT" | grep -q "\[ok  \] 显示路径 URL 往返"; then
+    pass "interm://show-path URL 往返自检通过"
+else
+    fail "interm://show-path URL 往返自检未通过"
+fi
 
 echo "== 5. 扩展注册状态 =="
 if pluginkit -m -A -v -p com.apple.FinderSync 2>/dev/null | grep -q "com.menmapro.Interm.Finder"; then

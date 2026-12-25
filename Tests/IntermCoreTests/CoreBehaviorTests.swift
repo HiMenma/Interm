@@ -129,7 +129,14 @@ final class ExtensionMenuModelTests: XCTestCase {
         )
         XCTAssertEqual(entries, [
             ExtensionMenuEntry(tag: 0, title: ExtensionMenuModel.currentFolderTitle, directory: project, action: .openTerminal),
-            ExtensionMenuEntry(tag: 1, title: ExtensionMenuModel.copyCurrentDirectoryTitle, directory: project, action: .copyPath)
+            ExtensionMenuEntry(tag: 1, title: ExtensionMenuModel.copyCurrentDirectoryTitle, directory: project, action: .copyPath),
+            ExtensionMenuEntry(
+                tag: 2,
+                title: ExtensionMenuModel.absolutePathTitle,
+                directory: project,
+                action: .showAbsolutePath,
+                paths: [project]
+            )
         ])
     }
 
@@ -141,8 +148,9 @@ final class ExtensionMenuModelTests: XCTestCase {
             isDirectory: isDirectory,
             fallbackDirectory: home
         )
-        XCTAssertEqual(entries.map(\.directory), [home, home])
-        XCTAssertEqual(entries.map(\.action), [.openTerminal, .copyPath])
+        XCTAssertEqual(entries.map(\.directory), [home, home, home])
+        XCTAssertEqual(entries.map(\.action), [.openTerminal, .copyPath, .showAbsolutePath])
+        XCTAssertEqual(entries.last?.paths, [home])
     }
 
     func testItemsMenuWithSingleFileUsesParentDirectory() {
@@ -153,9 +161,12 @@ final class ExtensionMenuModelTests: XCTestCase {
             isDirectory: isDirectory,
             fallbackDirectory: home
         )
-        XCTAssertEqual(entries.map(\.directory), [project, project])
+        XCTAssertEqual(entries.map(\.directory), [project, project, project])
         XCTAssertEqual(entries.first?.title, ExtensionMenuModel.selectedItemTitle)
-        XCTAssertEqual(entries.map(\.action), [.openTerminal, .copyPath])
+        XCTAssertEqual(entries.map(\.action), [.openTerminal, .copyPath, .showAbsolutePath])
+        // 「获取文件绝对地址」要的是文件本身，不是父目录。
+        XCTAssertEqual(entries.last?.title, ExtensionMenuModel.absolutePathTitle)
+        XCTAssertEqual(entries.last?.paths, [file])
     }
 
     func testItemsMenuWithSingleDirectoryUsesItDirectly() {
@@ -168,6 +179,7 @@ final class ExtensionMenuModelTests: XCTestCase {
             fallbackDirectory: home
         )
         XCTAssertEqual(entries.first?.directory, sub)
+        XCTAssertEqual(entries.last?.paths, [sub])
     }
 
     func testItemsMenuWithMultipleSelectionUsesContainer() {
@@ -180,6 +192,8 @@ final class ExtensionMenuModelTests: XCTestCase {
             fallbackDirectory: home
         )
         XCTAssertEqual(entries.first?.directory, project)
+        XCTAssertEqual(entries.last?.action, .showAbsolutePath)
+        XCTAssertEqual(entries.last?.paths, [file, other])
     }
 
     func testToolbarMenuUsesTargetedURLEvenWithoutSelection() {
@@ -192,6 +206,7 @@ final class ExtensionMenuModelTests: XCTestCase {
         )
         XCTAssertEqual(entries.first?.directory, project)
         XCTAssertEqual(entries.first?.title, ExtensionMenuModel.currentFolderTitle)
+        XCTAssertEqual(entries.last?.paths, [project])
     }
 
     // MARK: - 动作解析
@@ -293,6 +308,110 @@ final class ExtensionMenuModelTests: XCTestCase {
         )
         XCTAssertEqual(resolution.directory, home)
         XCTAssertEqual(resolution.source, "fallback")
+    }
+
+    // MARK: - 绝对地址路径解析
+
+    func testResolvePathsPrefersMenuCache() {
+        let other = URL(fileURLWithPath: "/Users/example/project/other.md")
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: 2,
+            cache: [2: [file, other]],
+            representedObject: ExtensionMenuModel.encodePaths([project]),
+            targetedURL: project,
+            selectedURLs: [],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [file, other])
+        XCTAssertEqual(resolution.source, "cache")
+    }
+
+    func testResolvePathsPrefersTargetedURLWhenCacheOnlyHoldsFallback() {
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: 2,
+            cache: [2: [home]],
+            representedObject: nil,
+            targetedURL: project,
+            selectedURLs: [],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [project])
+        XCTAssertEqual(resolution.source, "targeted")
+    }
+
+    func testResolvePathsFallsBackToRepresentedObjectJSON() {
+        let other = URL(fileURLWithPath: "/Users/example/project/other.md")
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: 7,
+            cache: [:],
+            representedObject: ExtensionMenuModel.encodePaths([file, other]),
+            targetedURL: project,
+            selectedURLs: [],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [file, other])
+        XCTAssertEqual(resolution.source, "representedObject")
+    }
+
+    func testResolvePathsFallsBackToRepresentedObjectString() {
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: 7,
+            cache: [:],
+            representedObject: file.path,
+            targetedURL: project,
+            selectedURLs: [],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [file])
+        XCTAssertEqual(resolution.source, "representedObject")
+    }
+
+    func testResolvePathsPrefersSelectionOverTargetedURL() {
+        let other = URL(fileURLWithPath: "/Users/example/project/other.md")
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: -1,
+            cache: [:],
+            representedObject: nil,
+            targetedURL: project,
+            selectedURLs: [file, other],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [file, other])
+        XCTAssertEqual(resolution.source, "selection")
+    }
+
+    func testResolvePathsFallsBackToTargetedURL() {
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: -1,
+            cache: [:],
+            representedObject: nil,
+            targetedURL: project,
+            selectedURLs: [],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [project])
+        XCTAssertEqual(resolution.source, "targeted")
+    }
+
+    func testResolvePathsFallsBackToHome() {
+        let resolution = ExtensionMenuModel.resolvePaths(
+            tag: -1,
+            cache: [:],
+            representedObject: nil,
+            targetedURL: nil,
+            selectedURLs: [],
+            fallbackDirectory: home
+        )
+        XCTAssertEqual(resolution.paths, [home])
+        XCTAssertEqual(resolution.source, "fallback")
+    }
+
+    func testEncodeDecodePathsRoundTripWithAwkwardCharacters() {
+        let awkward = URL(fileURLWithPath: "/Users/example/项目 with 'quote' & 100%/说明.md")
+        let encoded = ExtensionMenuModel.encodePaths([file, awkward])
+        XCTAssertEqual(ExtensionMenuModel.decodePaths(encoded), [file, awkward])
+        XCTAssertNil(ExtensionMenuModel.decodePaths(nil))
+        XCTAssertNil(ExtensionMenuModel.decodePaths(""))
     }
 
     func testSidebarMenuIsEmpty() {

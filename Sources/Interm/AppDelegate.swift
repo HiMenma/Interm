@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, StatusItemActionTarget
         router.onOpenSettings = { [weak self] in self?.showSettings() }
         statusItem = StatusItemController(target: self)
         Log.app.notice("launched, onboarding=\(!self.preferences.hasCompletedOnboarding, privacy: .public)")
+        router.applicationDidFinishLaunching()
 
         if CommandLineMode.wantsSettingsOnLaunch {
             showSettings()

@@ -5,10 +5,11 @@ import IntermCore
 
 /// FinderSync 扩展的 principal class。
 ///
-/// 它跑在沙箱里，因此只做两件事：
+/// 它跑在沙箱里，因此只做三件事：
 /// 1. 把 Finder 的上下文（窗口目录 / 选中项）折算成菜单项；
 /// 2. 打开终端时拼一个 `interm://open?path=...` 交给宿主 App；
-///    复制目录地址时直接写系统剪贴板（沙箱允许，不需要拉起宿主）。
+///    获取文件绝对地址时拼 `interm://show-path?path=...` 交给宿主 App 展示并复制；
+/// 3. 复制目录地址时直接写系统剪贴板（沙箱允许，不需要拉起宿主）。
 ///
 /// 扩展不提供 Finder 工具栏按钮：`FIFinderSync` 的 `toolbarItemName` /
 /// `toolbarItemImage` / `toolbarItemToolTip` 一旦实现，系统就会把扩展按钮自动
@@ -18,6 +19,8 @@ public final class IntermFinderExtension: FIFinderSync {
     /// 本次菜单里每个 tag 对应的目录。Finder 回调动作时可能丢失 representedObject，
     /// 这份缓存是首选线索，tag 是 NSMenuItem 自带的整型属性，能跨过菜单序列化。
     private var menuDirectoryCache: [Int: URL] = [:]
+    /// 本次菜单里「获取文件绝对地址」项对应的选中项路径（可能多选）。
+    private var menuPathCache: [Int: [URL]] = [:]
 
     public override init() {
         super.init()
@@ -41,6 +44,7 @@ public final class IntermFinderExtension: FIFinderSync {
         )
 
         menuDirectoryCache = Dictionary(uniqueKeysWithValues: entries.map { ($0.tag, $0.directory) })
+        menuPathCache = Dictionary(uniqueKeysWithValues: entries.filter { !$0.paths.isEmpty }.map { ($0.tag, $0.paths) })
         Log.finder.notice("menu kind=\(menuKind.rawValue) entries=\(entries.count)")
 
         let menu = NSMenu(title: IntermIdentity.displayName)
@@ -53,7 +57,11 @@ public final class IntermFinderExtension: FIFinderSync {
             item.target = self
             item.tag = entry.tag
             // 双重保险：万一 cache 对不上，字符串形式的路径还有机会活下来。
-            item.representedObject = entry.directory.path
+            if entry.action == .showAbsolutePath, let encoded = ExtensionMenuModel.encodePaths(entry.paths) {
+                item.representedObject = encoded
+            } else {
+                item.representedObject = entry.directory.path
+            }
             menu.addItem(item)
         }
         return menu
@@ -65,6 +73,8 @@ public final class IntermFinderExtension: FIFinderSync {
             return #selector(openInTerminal(_:))
         case .copyPath:
             return #selector(copyDirectoryPath(_:))
+        case .showAbsolutePath:
+            return #selector(showAbsolutePath(_:))
         }
     }
 
@@ -88,6 +98,18 @@ public final class IntermFinderExtension: FIFinderSync {
         )
     }
 
+    @objc private func showAbsolutePath(_ sender: Any?) {
+        let resolution = resolvePaths(sender)
+        guard let url = IntermURL.makeShowPath(from: IntermShowPathRequest(paths: resolution.paths)) else {
+            Log.finder.error("cannot build interm://show-path URL")
+            return
+        }
+        let opened = NSWorkspace.shared.open(url)
+        Log.finder.notice(
+            "handing off \(resolution.paths.count) absolute path(s) via \(resolution.source, privacy: .public) opened=\(opened, privacy: .public)"
+        )
+    }
+
     private func resolveDirectory(_ sender: Any?) -> ExtensionMenuResolution {
         let controller = FIFinderSyncController.default()
         let item = sender as? NSMenuItem
@@ -98,6 +120,19 @@ public final class IntermFinderExtension: FIFinderSync {
             targetedURL: controller.targetedURL(),
             selectedURLs: controller.selectedItemURLs() ?? [],
             isDirectory: Self.isDirectory,
+            fallbackDirectory: FinderDirectoryProbe.fallbackDirectory()
+        )
+    }
+
+    private func resolvePaths(_ sender: Any?) -> ExtensionPathResolution {
+        let controller = FIFinderSyncController.default()
+        let item = sender as? NSMenuItem
+        return ExtensionMenuModel.resolvePaths(
+            tag: item?.tag ?? -1,
+            cache: menuPathCache,
+            representedObject: item?.representedObject,
+            targetedURL: controller.targetedURL(),
+            selectedURLs: controller.selectedItemURLs() ?? [],
             fallbackDirectory: FinderDirectoryProbe.fallbackDirectory()
         )
     }

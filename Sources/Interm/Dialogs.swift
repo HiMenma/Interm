@@ -23,6 +23,25 @@ enum Dialogs {
         }
     }
 
+    /// 展示所选文件/目录的绝对路径。路径已在宿主侧同步写入剪贴板，
+    /// 这里给出可见结果与复制状态；多选时逐行列出全部路径。
+    static func showAbsolutePaths(_ paths: [String], copied: Bool) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        if paths.count == 1 {
+            alert.messageText = L10n.tr("文件绝对地址", "Absolute Path")
+        } else {
+            alert.messageText = L10n.tr("\(paths.count) 个项目的绝对地址", "Absolute Paths of \(paths.count) Items")
+        }
+        let status = copied
+            ? L10n.tr("已复制到剪贴板。", "Copied to the clipboard.")
+            : L10n.tr("无法写入系统剪贴板。", "Could not write to the system clipboard.")
+        alert.informativeText = paths.joined(separator: "\n") + "\n\n" + status
+        alert.addButton(withTitle: L10n.tr("好", "OK"))
+        alert.runModal()
+    }
+
     enum AutomationDeniedPurpose {
         case openTerminal
         case copyPath

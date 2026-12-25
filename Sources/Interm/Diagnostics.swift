@@ -43,6 +43,7 @@ enum Diagnostics {
         checks.append(Check(name: "版本", passed: version != "?", detail: "\(version) (\(build))"))
 
         checks.append(urlRoundTripCheck())
+        checks.append(showPathRoundTripCheck())
         checks.append(contentsOf: terminalChecks())
         checks.append(extensionCheck())
         checks.append(plistDeclarationsCheck(bundle: bundle))
@@ -60,6 +61,27 @@ enum Diagnostics {
             return Check(name: "URL 往返", passed: ok, detail: ok ? url.absoluteString : "解析结果不一致：\(parsed.directory.path)")
         } catch {
             return Check(name: "URL 往返", passed: false, detail: "\(error)")
+        }
+    }
+
+    private static func showPathRoundTripCheck() -> Check {
+        let paths = [
+            URL(fileURLWithPath: "/tmp/Interm 自检/文件 with 'quote' & 100%.txt"),
+            URL(fileURLWithPath: "/tmp/Interm 自检/子目录", isDirectory: true)
+        ]
+        guard let url = IntermURL.makeShowPath(from: IntermShowPathRequest(paths: paths)) else {
+            return Check(name: "显示路径 URL 往返", passed: false, detail: "无法生成 interm://show-path URL")
+        }
+        do {
+            let parsed = try IntermURL.parseShowPath(url)
+            let ok = parsed.paths.map(\.path) == paths.map(\.path)
+            return Check(
+                name: "显示路径 URL 往返",
+                passed: ok,
+                detail: ok ? url.absoluteString : "解析结果不一致：\(parsed.paths.map(\.path))"
+            )
+        } catch {
+            return Check(name: "显示路径 URL 往返", passed: false, detail: "\(error)")
         }
     }
 

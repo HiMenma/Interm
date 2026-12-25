@@ -77,4 +77,72 @@ final class IntermURLTests: XCTestCase {
         let parsed = try IntermURL.parse(url)
         XCTAssertEqual(parsed.directory.path, "/tmp")
     }
+
+    // MARK: - show-path
+
+    func testShowPathRoundTripKeepsMultipleAwkwardPaths() throws {
+        let file = URL(fileURLWithPath: "/tmp/Interm 自检/文件 'quote' & 100%.txt")
+        let folder = URL(fileURLWithPath: "/tmp/Interm 自检/子目录", isDirectory: true)
+        let url = try XCTUnwrap(IntermURL.makeShowPath(from: IntermShowPathRequest(paths: [file, folder])))
+        XCTAssertEqual(url.scheme, "interm")
+        XCTAssertEqual(url.host, "show-path")
+        XCTAssertEqual(IntermURL.actionName(of: url), "show-path")
+
+        let parsed = try IntermURL.parseShowPath(url)
+        XCTAssertEqual(parsed.paths.map(\.path), [file.path, folder.path])
+    }
+
+    func testShowPathAcceptsSchemeWithoutHost() throws {
+        let url = URL(string: "interm:show-path?path=%2Ftmp")!
+        XCTAssertEqual(IntermURL.actionName(of: url), "show-path")
+        let parsed = try IntermURL.parseShowPath(url)
+        XCTAssertEqual(parsed.paths.map(\.path), ["/tmp"])
+    }
+
+    func testShowPathAcceptsFileURLPayload() throws {
+        let url = try XCTUnwrap(URL(string: "interm://show-path?path=file%3A%2F%2F%2Ftmp%2Fabc.txt"))
+        let parsed = try IntermURL.parseShowPath(url)
+        XCTAssertEqual(parsed.paths.map(\.path), ["/tmp/abc.txt"])
+    }
+
+    func testShowPathRejectsMissingPath() {
+        let url = URL(string: "interm://show-path?terminal=iterm2")!
+        XCTAssertThrowsError(try IntermURL.parseShowPath(url)) { error in
+            XCTAssertEqual(error as? IntermURL.ParseFailure, .missingPath)
+        }
+    }
+
+    func testShowPathRejectsRelativePath() {
+        let url = URL(string: "interm://show-path?path=relative%2Ffile")!
+        XCTAssertThrowsError(try IntermURL.parseShowPath(url)) { error in
+            XCTAssertEqual(error as? IntermURL.ParseFailure, .invalidPath("relative/file"))
+        }
+    }
+
+    func testShowPathRejectsNulByte() {
+        let url = URL(string: "interm://show-path?path=%2Ftmp%00evil")!
+        XCTAssertThrowsError(try IntermURL.parseShowPath(url)) { error in
+            guard case .invalidPath = (error as? IntermURL.ParseFailure) else {
+                return XCTFail("expected invalidPath, got \(error)")
+            }
+        }
+    }
+
+    func testOpenParserRejectsShowPathAction() {
+        let url = URL(string: "interm://show-path?path=%2Ftmp")!
+        XCTAssertThrowsError(try IntermURL.parse(url)) { error in
+            XCTAssertEqual(error as? IntermURL.ParseFailure, .unsupportedAction("show-path"))
+        }
+    }
+
+    func testShowPathParserRejectsOpenAction() {
+        let url = URL(string: "interm://open?path=%2Ftmp")!
+        XCTAssertThrowsError(try IntermURL.parseShowPath(url)) { error in
+            XCTAssertEqual(error as? IntermURL.ParseFailure, .unsupportedAction("open"))
+        }
+    }
+
+    func testActionNameReturnsNilForForeignScheme() {
+        XCTAssertNil(IntermURL.actionName(of: URL(string: "https://example.com/open")!))
+    }
 }
